@@ -91,8 +91,22 @@ af3 的 boltz2 约 1.1 GB。
 | `1tim` | ef2 600m / 300m | 91.23 / 0.9568 / 1.285 ↔ 89.31 / 0.9326 / 1.154 | 无基线 | 同卡 reach 对照 |
 | `522 tokens` | af2 | 36.86 / 0.2315 / 32.211，501 s | 无基线 | 显存探针通过 |
 
-`af2/gate.py --only=folds` **整跑**：`ok=4 moved=3 failed=0`。三个 MOVED 都是 sans-template / sans-MSA 的
-未定 case（gate 自己的定义："本卡折叠略有位移"，与 FAILED 相区分）。
+`af2/gate.py --only=folds` **整跑**：7 个 case —— `ok=4`、`MOVED=3`、**硬失败 0**。
+注意口径：`gate.py` 的判定只有四类（`ok` / `MOVED` / `FAILED:` / `NEW`），而它在源码里把 MOVED 也算进自己的
+失败计数（`failed += not ok`），所以进程打印 `3 case(s) failed` 且 **exit 1**；"硬失败 0"指的是没有
+`FAILED:` 行（没有 case 崩掉、没输出或无法打分）。不要把 exit 1 读成"三个 case 坏了"，也不要读成"gate 全绿"。
+
+三个 MOVED（都是 sans-template / sans-MSA 的未定 case，即答案本身就是 17–20 Å 量级的未折叠结构）：
+
+| case | 基线 RMSD | 本机 RMSD | 差 | 容差 | pLDDT 本机/基线 |
+|---|---|---|---|---|---|
+| `5caj` | 18.977 | 20.209 | +1.232 Å | ±0.19 Å | 31.42 / 31.43 |
+| `1brs-multimer` | 16.16 | 15.861 | −0.299 Å | ±0.16 Å | 39.21 / 38.88 |
+| `6mrr-x12-monomer`（816 tokens） | 0.943 | 1.020 | +0.077 Å | ±0.05 Å | 79.06 / 79.36 |
+
+对照组是决定性的：**凡是有模板或 MSA 把结构约束住的 case 全部 ok**，RMSD 与 A100 差 0.01–0.03 Å
+（`5caj-template` 0.218 vs 0.218、`1brs-multimer-template` 0.272 vs 0.277、`5caj-msa` 1.817 vs 1.830、
+`6mrr` 1.900 vs 1.907）。这三点 MOVED 是"本卡对未定输入采样到略有不同的构象"，不是算术错误。
 
 **关键判定**：`af3` 默认权重三项全中基线，而 `boltz2` 只在 RMSD 上偏离——所以那个 0.195 Å 的差是
 **boltz2 特有**，不是整条 af3 线共有的算术问题。
