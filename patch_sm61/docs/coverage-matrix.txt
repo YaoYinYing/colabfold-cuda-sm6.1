@@ -1,0 +1,194 @@
+# sm_61 coverage matrix - submitted 2026-12-12T02:10:52-08:00
+# host=lab309-westlake  gpu=Quadro P4000, 8192 MiB, 6.1, 575.57.08
+# partition=normal  --gres=gpu:1 on every job (this partition has ONE GPU: without the gres two jobs share it and the second one's OOM reads as a capacity limit)
+# chain: 16 jobs, serial --dependency=afterany: so exactly one fold has the card at a time and a failed
+#        case does not stop the ones behind it
+# weights: /mnt/data_0/software/colabfold_cuda/weights (--weights-dir, except J16 whose gate reads HOME/.cache/localfold -> symlink)
+# env: PATH=/usr/local/cuda-12.8/bin  LF_HF_MIRROR=https://hf-mirror.com/ (huggingface.co unreachable)
+# rows: logs/coverage.tsv (ts case port model input exit secs plddt_self ptm ca_rmsd note)
+# baselines: repo/<port>/gate-baseline.json (the A100's - no gate-baseline.quadro-p4000.json exists);
+#            tolerances pLDDT +-0.5, RMSD +-max(0.05 A, 1%) af2/ef2 | +-0.05 A af3, bonds +-0.01 A
+# pLDDT in the TSV is the port's OWN 'mean pLDDT' line; the CA B-factor mean is in the note as a cross-check
+
+## J1  job 405753  key=af2-5caj  --time=02:30:00  no dependency
+   ## af2-5caj   (inner timeout 2400s)
+      purpose: P0 af2 anchor + determinism: af2's own no-template 261-residue arm (--recycles=0) held to its baseline, folded twice at the gate's defaults: does one input at one seed give one fold.pdb (md5)?
+      case: af2-5caj-run1
+        port/model: cf-af2  --model=model_1_ptm (default)
+        input: 5caj-seq [af2] seq:261aa
+        baseline: {"plddt": 31.43, "ptm": "0.2070", "rmsd": 18.977}  (/mnt/data_0/software/colabfold_cuda/repo/af2/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/5caj-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af2-5caj/af2-5caj-run1
+        tsv: logs/coverage.tsv  (row case=af2-5caj-run1)
+      case: af2-5caj-run2
+        port/model: cf-af2  --model=model_1_ptm (default)
+        input: 5caj-seq [af2] seq:261aa
+        baseline: {"plddt": 31.43, "ptm": "0.2070", "rmsd": 18.977}  (/mnt/data_0/software/colabfold_cuda/repo/af2/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/5caj-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af2-5caj/af2-5caj-run2
+        tsv: logs/coverage.tsv  (row case=af2-5caj-run2)
+   
+## J2  job 405754  key=af2-5caj-template  --time=01:30:00  --dependency=afterany:405753
+   ## af2-5caj-template   (inner timeout 2400s)
+      purpose: P0 af2 template arm: the same 261 residues with --template=5caj-crystal.pdb:A - the template embedder; pLDDT 97.24 upstream, so a broken template path shows as a large pLDDT drop rather than a subtle RMSD move.
+      case: af2-5caj-template
+        port/model: cf-af2  --model=model_1_ptm (default)
+        input: 5caj-template [af2] seq:261aa template:5caj-crystal.pdb
+        baseline: {"plddt": 97.24, "ptm": "0.9263", "rmsd": 0.218}  (/mnt/data_0/software/colabfold_cuda/repo/af2/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/5caj-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af2-5caj-template/af2-5caj-template
+        tsv: logs/coverage.tsv  (row case=af2-5caj-template)
+   
+## J3  job 405755  key=af2-1brs-multimer  --time=01:30:00  --dependency=afterany:405754
+   ## af2-1brs-multimer   (inner timeout 2400s)
+      purpose: P0 af2 multichain: 1brs A:D (108+87 aa) on model_1_multimer_v3 - the cross-chain pair and the multimer relpos rows, held to the undetermined-complex baseline (pLDDT 38.88, RMSD 16.16).
+      case: af2-1brs-multimer
+        port/model: cf-af2  --model=model_1_ptm (default)
+        input: 1brs-multimer [af2] seq:108aa+87aa model_1_multimer_v3
+        baseline: {"plddt": 38.88, "ptm": "0.1937", "rmsd": 16.16}  (/mnt/data_0/software/colabfold_cuda/repo/af2/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/1brs-crystal.pdb A,D
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af2-1brs-multimer/af2-1brs-multimer
+        tsv: logs/coverage.tsv  (row case=af2-1brs-multimer)
+   
+## J4  job 405756  key=ef2-1tim-600m  --time=01:30:00  --dependency=afterany:405755
+   ## ef2-1tim-600m   (inner timeout 2400s)
+      purpose: P0/P1 ef2 at 600m on a 247-residue input: the largest single chain of the matrix; no upstream baseline (ef2/gate.py folds 6mrr, 1qys, 5caj, 1brs - not 1tim), so it is compared to the 300m run of the same input.
+      case: ef2-1tim-600m
+        port/model: cf-ef2  --model=ef2-fast-600m (default)
+        input: fixtures/1tim-crystal.pdb:A (247 aa), default ef2-fast-600m
+        baseline: none upstream - compared only within this run
+        score: af3/score.py fold.pdb fixtures/1tim-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/ef2-1tim-600m/ef2-1tim-600m
+        tsv: logs/coverage.tsv  (row case=ef2-1tim-600m)
+   
+## J5  job 405757  key=ef2-1tim-300m  --time=01:30:00  --dependency=afterany:405756
+   ## ef2-1tim-300m   (inner timeout 2400s)
+      purpose: P0/P1 ef2 at 300m on the same 247 residues: the 300m bundle's own code path against the 600m fold - a mismatched or re-quantised 300m bundle moves pLDDT by points, which needs no baseline to see.
+      case: ef2-1tim-300m
+        port/model: cf-ef2  --model=ef2-fast-300m
+        input: fixtures/1tim-crystal.pdb:A (247 aa), ef2-fast-300m
+        baseline: none upstream - compared only within this run
+        score: af3/score.py fold.pdb fixtures/1tim-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/ef2-1tim-300m/ef2-1tim-300m
+        tsv: logs/coverage.tsv  (row case=ef2-1tim-300m)
+   
+## J6  job 405758  key=ef2-6mrr-300m  --time=01:00:00  --dependency=afterany:405757
+   ## ef2-6mrr-300m   (inner timeout 2400s)
+      purpose: P1 ef2 at 300m on 6mrr (68 aa): the only ef2 case whose 600m number is recorded here (77.30 / 0.7373 / 1.579); 300m has no upstream baseline, so the comparison is 300m vs 600m on one input.
+      case: ef2-6mrr-300m
+        port/model: cf-ef2  --model=ef2-fast-300m
+        input: 6mrr sequence (68 aa), ef2-fast-300m - no upstream baseline (600m only)
+        baseline: none upstream - compared only within this run
+        score: af3/score.py fold.pdb fixtures/6mrr-crystal.pdb
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/ef2-6mrr-300m/ef2-6mrr-300m
+        tsv: logs/coverage.tsv  (row case=ef2-6mrr-300m)
+   
+## J7  job 405759  key=af3-weights  --time=02:00:00  --dependency=afterany:405758
+   ## af3-weights   (inner timeout 3600s)
+      purpose: prep: fetch Google DeepMind's af3 parameters (350 MB) and record that its terms were accepted, so an af3 case's failure is a fold failure and not a stalled download.
+      case: fetch-weights af3  -> /mnt/data_0/software/colabfold_cuda/weights
+      verify: /mnt/data_0/software/colabfold_cuda/weights/af3am-af3/.source exists and exit 0
+      out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af3-weights
+   
+## J8  job 405760  key=af3-6mrr  --time=02:30:00  --dependency=afterany:405759
+   ## af3-6mrr   (inner timeout 3600s)
+      purpose: P0 DECISION: --model=af3 (not boltz2) on 6mrr, baseline af3-6mrr 87.77 / 0.7653 / 0.616. The boltz2 fold of the same input reads RMSD 0.773 against 0.578 (0.195 A over tolerance): this separates boltz2's own arithmetic from every model on this af3 line.
+      case: af3-6mrr
+        port/model: cf-af3  --model=af3
+        input: af3-6mrr [af3/af3] seq:68aa
+        baseline: {"plddt": 87.77, "ptm": "0.7653", "rmsd": 0.616}  (/mnt/data_0/software/colabfold_cuda/repo/af3/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/6mrr-crystal.pdb
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af3-6mrr/af3-6mrr
+        tsv: logs/coverage.tsv  (row case=af3-6mrr)
+   
+## J9  job 405761  key=af2-1tim  --time=01:30:00  --dependency=afterany:405760
+   ## af2-1tim   (inner timeout 2400s)
+      purpose: P0 smoke, no baseline: af2 model_1_ptm on 1tim chain A (247 aa). 1tim is in fixtures/ but in no gate's fold_cases() and in no gate-baseline.json - a reach test, not a regression case.
+      case: af2-1tim
+        port/model: cf-af2  --model=model_1_ptm (default)
+        input: fixtures/1tim-crystal.pdb:A (247 aa), model_1_ptm - no upstream baseline
+        baseline: none upstream - compared only within this run
+        score: af3/score.py fold.pdb fixtures/1tim-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af2-1tim/af2-1tim
+        tsv: logs/coverage.tsv  (row case=af2-1tim)
+   
+## J10  job 405762  key=ef2-6mrr-gol-sep3  --time=02:00:00  --dependency=afterany:405761
+   ## ef2-6mrr-gol-sep3   (inner timeout 3600s)
+      purpose: P1 ligand channel on ef2: --ligands=GOL --modify=SEP@3 on 6mrr, held to pLDDT 80.09 / RMSD 1.633 and a ligand bond rms of 0.043 A (af3/bonds.py against the CCD ideals) - a path a plain protein never reaches.
+      case: ef2-6mrr-gol-sep3
+        port/model: cf-ef2  --model=ef2-fast-600m (default)
+        input: 6mrr-gol-sep3 [ef2] seq:68aa GOL SEP@3
+        baseline: {"ligand": 0.043, "plddt": 80.09, "ptm": "0.7866", "rmsd": 1.633}  (/mnt/data_0/software/colabfold_cuda/repo/ef2/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/6mrr-crystal.pdb   bonds: GOL,SEP
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/ef2-6mrr-gol-sep3/ef2-6mrr-gol-sep3
+        tsv: logs/coverage.tsv  (row case=ef2-6mrr-gol-sep3)
+   
+## J11  job 405763  key=af3-6mrr-gol-sep3  --time=02:30:00  --dependency=afterany:405762
+   ## af3-6mrr-gol-sep3   (inner timeout 4200s)
+      purpose: P1 ligand channel on af3: the same GOL + atomised SEP under --model=af3, baseline 90.04 / 0.8487 / 1.509 with ligand 0.036; the af3-line counterpart of the ef2 ligand case.
+      case: af3-6mrr-gol-sep3
+        port/model: cf-af3  --model=af3
+        input: af3-6mrr-gol-sep3 [af3/af3] seq:68aa GOL SEP@3
+        baseline: {"ligand": 0.036, "plddt": 90.04, "ptm": "0.8487", "rmsd": 1.509}  (/mnt/data_0/software/colabfold_cuda/repo/af3/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/6mrr-crystal.pdb A   bonds: GOL,SEP
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af3-6mrr-gol-sep3/af3-6mrr-gol-sep3
+        tsv: logs/coverage.tsv  (row case=af3-6mrr-gol-sep3)
+   
+## J12  job 405764  key=af3-dna-duplex  --time=01:30:00  --dependency=afterany:405763
+   ## af3-dna-duplex   (inner timeout 2400s)
+      purpose: P1 nucleic channel: af3-dna-duplex, a 24-nt DNA duplex scored on bond geometry (baseline nucleic 0.038 A, pLDDT 93.43; no CA RMSD - there is no reference structure for it).
+      case: af3-dna-duplex
+        port/model: cf-af3  --model=af3
+        input: af3-dna-duplex [af3/af3] seq:12aa+12aa dna,dna
+        baseline: {"nucleic": 0.038, "plddt": 93.43, "ptm": "0.2056", "rmsd": null}  (/mnt/data_0/software/colabfold_cuda/repo/af3/gate-baseline.json)
+        score: af3/score.py fold.pdb <no reference>   bonds: DA,DC,DG,DT
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af3-dna-duplex/af3-dna-duplex
+        tsv: logs/coverage.tsv  (row case=af3-dna-duplex)
+   
+## J13  job 405765  key=af3-5caj-template  --time=03:00:00  --dependency=afterany:405764
+   ## af3-5caj-template   (inner timeout 4800s)
+      purpose: P1 af3 template arm + determinism: af3-5caj-template (baseline 94.89 / 0.9502 / 0.489) folded twice at the gate's default seed; equal md5s mean the fold is reproducible, unequal ones say a later diff is noise.
+      case: af3-5caj-template-run1
+        port/model: cf-af3  --model=af3
+        input: af3-5caj-template [af3/af3] seq:261aa template:5caj-crystal.pdb
+        baseline: {"plddt": 94.89, "ptm": "0.9502", "rmsd": 0.489}  (/mnt/data_0/software/colabfold_cuda/repo/af3/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/5caj-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af3-5caj-template/af3-5caj-template-run1
+        tsv: logs/coverage.tsv  (row case=af3-5caj-template-run1)
+      case: af3-5caj-template-run2
+        port/model: cf-af3  --model=af3
+        input: af3-5caj-template [af3/af3] seq:261aa template:5caj-crystal.pdb
+        baseline: {"plddt": 94.89, "ptm": "0.9502", "rmsd": 0.489}  (/mnt/data_0/software/colabfold_cuda/repo/af3/gate-baseline.json)
+        score: af3/score.py fold.pdb fixtures/5caj-crystal.pdb A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af3-5caj-template/af3-5caj-template-run2
+        tsv: logs/coverage.tsv  (row case=af3-5caj-template-run2)
+   
+## J14  job 405766  key=af2-long-522  --time=03:00:00  --dependency=afterany:405765
+   ## af2-long-522   (inner timeout 4800s)
+      purpose: P1 memory: 5caj chain A twice = 522 tokens through cf-af2. What a long input exercises on ONE card is foldFits(tokens): its n^2 per-pair + n per-token scratch against free device memory, and its refusal prints the measurement. NOT aimed at af3.cu's 'tokens < 1700' - that constant chooses the multi-GPU replicated-vs-sharded trunk and is unreachable with one GPU.
+      case: af2-long-522
+        port/model: cf-af2  --model=model_1_ptm (default)
+        input: 5caj A twice (522 aa), model_1_ptm, scored ref A,A - memory, no baseline
+        baseline: none upstream - compared only within this run
+        score: af3/score.py fold.pdb fixtures/5caj-crystal.pdb A,A
+        out: /mnt/data_0/software/colabfold_cuda/logs/coverage/af2-long-522/af2-long-522
+        tsv: logs/coverage.tsv  (row case=af2-long-522)
+   
+## J15  job 405767  key=cf-build  --time=04:00:00  --dependency=afterany:405766
+## J15  job 405767  key=build-ports  built for sm_61, --help self-check only
+   purpose: mfold, msap, bioemu2 and rfd4p have no binary on this machine: build each for 61 and record
+     its exit, its error count and whether repo/cf-<port> appeared. NO FOLD: mfold's first fold wants a
+     ~5.9 GB torch export of its weights (repo/mfold/README), which is a separate decision, and building
+     is what this pass is for - a build that produces a binary and answers --help is the claim made here.
+   out: logs/slurm-build-<jobid>.out, logs/build-<port>-sm61-<ts>.log, logs/help-<port>.txt
+
+## J16  job 405768  key=cov-gate-af2  --time=08:00:00  --dependency=afterany:405767
+## J16  job 405768  key=gate-af2-folds  (P3)
+   purpose: python3 repo/af2/gate.py --only=folds - all seven af2 fold cases through the gate's own
+     verdict code (5caj, 5caj-template, 5caj-msa, 1brs-multimer, 1brs-multimer-template, 6mrr,
+     6mrr-x12-monomer). No case in any arm passes --search, so nothing here needs api.colabfold.com.
+   NOT a green gate: the oracles arm needs the gitignored af2/data-*/oracle exports (absent) and the
+     served arm was not asked for; ef2's and af3's gates were not run whole - the ef2/af3 cases in
+     J01-J14 replicate those gates' judgement case by case.
+   out: logs/gate-af2-<ts>.log (+ .log.out), folds in logs/coverage/gate-af2-<jobid>/
+

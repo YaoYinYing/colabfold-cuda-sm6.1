@@ -1,0 +1,239 @@
+diff --git a/af3/src/flash_tc5.cuh b/af3/src/flash_tc5.cuh
+index a3f7b16..f0c23f1 100644
+--- a/af3/src/flash_tc5.cuh
++++ b/af3/src/flash_tc5.cuh
+@@ -11,6 +11,16 @@
+ // O += P V and the row sum += P 1 (an N=16 product against a ones operand: column 0 the sum). S and P double buffered;
+ // O rescaled lazily (FA4): ref = max - OFF, moved only where a tile's max passes the old by LAZY, P <= 2^(OFF+LAZY).
+ #pragma once
++
++// --- sm_61 (Pascal) compatibility: __grid_constant__ is a compute_70+ annotation. These kernels' bodies are
++// gated on their own architecture (LF_TC5A / sm_90a), so on an older card the annotation carries nothing; drop it
++// in that pass so the translation unit still parses. Parameters are then copied instead of read in place.
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 700
++#define LF_GRID_CONSTANT
++#else
++#define LF_GRID_CONSTANT __grid_constant__
++#endif
++
+ #include <array>
+ #include <cstdint>
+ #include <cuda.h>      // CUtensorMap (the encoder is reached through the runtime: no -lcuda)
+@@ -235,8 +245,8 @@ template <int R> __host__ __device__ constexpr int tcWarps() { return TC_PERROW
+ // top. P GOES TO TENSOR MEMORY (tcgen05.st) and the PV product reads it there as A: no shared-memory P, so no proxy fence
+ // (MEMBAR.ALL.CTA + FENCE.VIEW.ASYNC on every tile of every warp).
+ template <int R>
+-__global__ void __launch_bounds__(32 * tcWarps<R>(), 1) flashTc(const __grid_constant__ CUtensorMap mapB, const __grid_constant__ CUtensorMap mapK,
+-    const __grid_constant__ CUtensorMap mapV, const half* __restrict__ qkvg, half* __restrict__ out, int n, int heads, int rows,
++__global__ void __launch_bounds__(32 * tcWarps<R>(), 1) flashTc(const LF_GRID_CONSTANT CUtensorMap mapB, const LF_GRID_CONSTANT CUtensorMap mapK,
++    const LF_GRID_CONSTANT CUtensorMap mapV, const half* __restrict__ qkvg, half* __restrict__ out, int n, int heads, int rows,
+     float scale, const float* __restrict__ qBias, int G) {
+ #if LF_TC5A
+   using L = Lay<R>;
+@@ -592,8 +602,8 @@ __global__ void __launch_bounds__(256) vtHK(const half* __restrict__ qkvg, half*
+     if (d0 + dd < W) *reinterpret_cast<half2*>(vt + (r * W + d0 + dd) * (size_t)NK + k0 + kk) = __halves2half2(t[dd][kk], t[dd][kk + 1]);
+   }
+ }
+-__global__ void __launch_bounds__(32 * th::WARPS, 1) flashTcH(const __grid_constant__ CUtensorMap mapB, const __grid_constant__ CUtensorMap mapK,
+-    const __grid_constant__ CUtensorMap mapV, const half* __restrict__ qkvg, half* __restrict__ out, int n, int heads, int rows,
++__global__ void __launch_bounds__(32 * th::WARPS, 1) flashTcH(const LF_GRID_CONSTANT CUtensorMap mapB, const LF_GRID_CONSTANT CUtensorMap mapK,
++    const LF_GRID_CONSTANT CUtensorMap mapV, const half* __restrict__ qkvg, half* __restrict__ out, int n, int heads, int rows,
+     float scale, const float* __restrict__ qBias) {
+ #if LF_TC5A
+   using namespace th;
+diff --git a/af3/src/glu90.cuh b/af3/src/glu90.cuh
+index df13ac0..64cd887 100644
+--- a/af3/src/glu90.cuh
++++ b/af3/src/glu90.cuh
+@@ -15,6 +15,16 @@
+ // shared memory and stored by TMA. (Direct 4-byte stores of the [rows, I] result cost 5% of an IntelliFold-2 trunk; ping-pong with a
+ // ring a consumer and 128-column tiles was slower than one ring and 256.)
+ #pragma once
++
++// --- sm_61 (Pascal) compatibility: __grid_constant__ is a compute_70+ annotation. These kernels' bodies are
++// gated on their own architecture (LF_TC5A / sm_90a), so on an older card the annotation carries nothing; drop it
++// in that pass so the translation unit still parses. Parameters are then copied instead of read in place.
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 700
++#define LF_GRID_CONSTANT
++#else
++#define LF_GRID_CONSTANT __grid_constant__
++#endif
++
+ #include <cuda.h>
+ #include <cuda_bf16.h>
+ #include "flash_tc5.cuh"   // tc5a::map3
+@@ -84,7 +94,7 @@ G90_DEVI void tma_store3(const CUtensorMap* m, const void* src, int c0, int c1)
+ }
+ #endif
+ 
+-__global__ void __launch_bounds__(NTHR, 1) glu90K(const __grid_constant__ Params p) {
++__global__ void __launch_bounds__(NTHR, 1) glu90K(const LF_GRID_CONSTANT Params p) {
+ #if LF_GLU90
+   extern __shared__ uint8_t smem_raw[];
+   uint8_t* smem = reinterpret_cast<uint8_t*>(((uintptr_t)smem_raw + 1023) & ~(uintptr_t)1023);
+diff --git a/af3/src/multigpu.cuh b/af3/src/multigpu.cuh
+index b6e43b8..47ab693 100644
+--- a/af3/src/multigpu.cuh
++++ b/af3/src/multigpu.cuh
+@@ -380,7 +380,11 @@ __global__ void arriveAndWaitK(DevFlags f) {
+   __threadfence_system();
+   if (t < f.world) {
+     const volatile int* mine = f.peer[f.rank];
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 700
++    while (mine[t] < gen && !*f.abort) { }    // (sm_61: no nanosleep; a bare spin)
++#else
+     while (mine[t] < gen && !*f.abort) __nanosleep(64);
++#endif
+   }
+   __syncthreads();
+   if (t == 0) *f.gen = gen;
+diff --git a/af3/src/pair_tc5.cuh b/af3/src/pair_tc5.cuh
+index efcf3d6..b35a0a6 100644
+--- a/af3/src/pair_tc5.cuh
++++ b/af3/src/pair_tc5.cuh
+@@ -9,6 +9,16 @@
+ // columns 0..15 once q|k are drained; warps 4-7 drain them: q and gate f16 into `out` (gate + qb), k and v e4m3 into
+ // kv8, the bias heads f16 (x log2 e) into [h][i][stride].
+ #pragma once
++
++// --- sm_61 (Pascal) compatibility: __grid_constant__ is a compute_70+ annotation. These kernels' bodies are
++// gated on their own architecture (LF_TC5A / sm_90a), so on an older card the annotation carries nothing; drop it
++// in that pass so the translation unit still parses. Parameters are then copied instead of read in place.
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 700
++#define LF_GRID_CONSTANT
++#else
++#define LF_GRID_CONSTANT __grid_constant__
++#endif
++
+ #include "flash_tc5.cuh"
+ 
+ 
+@@ -108,8 +118,8 @@ template <int N> __device__ __forceinline__ void bulkWaitRead() { asm volatile("
+ template <int N> __device__ __forceinline__ void bulkWait() { asm volatile("cp.async.bulk.wait_group %0;" :: "n"(N) : "memory"); }
+ __device__ __forceinline__ void epiSync() { asm volatile("bar.sync 1, 128;" ::: "memory"); }   // (warps 4-7)
+ 
+-__global__ void __launch_bounds__(320, 1) gridInTc(const __grid_constant__ CUtensorMap mapP, const __grid_constant__ CUtensorMap mapO,
+-    const __grid_constant__ CUtensorMap mapK, const __grid_constant__ CUtensorMap mapV, const float* __restrict__ lnScale,
++__global__ void __launch_bounds__(320, 1) gridInTc(const LF_GRID_CONSTANT CUtensorMap mapP, const LF_GRID_CONSTANT CUtensorMap mapO,
++    const LF_GRID_CONSTANT CUtensorMap mapK, const LF_GRID_CONSTANT CUtensorMap mapV, const float* __restrict__ lnScale,
+     const float* __restrict__ lnOffset, const half* __restrict__ WqT, int n, int a0, int A, int wa0, bool tr, const half* __restrict__ WbT,
+     half* __restrict__ bias, int heads, int stride, bool swap, const float* __restrict__ qb, bool qkvg) {
+ #if LF_TC5A
+@@ -351,7 +361,7 @@ inline bool gridInTcRun(bool pair16, const float* pair, const float* lnScale, co
+ namespace tri {
+ struct Lay { static constexpr uint32_t A = 0, WP = 65536, WG = WP + 65536, WL = WG + 65536, LN = WL + 32768, BAR = LN + 1024, BYTES = BAR + 256; };
+ }
+-__global__ void __launch_bounds__(320, 1) triInTc(const __grid_constant__ CUtensorMap mapP, const __grid_constant__ CUtensorMap mapT,
++__global__ void __launch_bounds__(320, 1) triInTc(const LF_GRID_CONSTANT CUtensorMap mapP, const LF_GRID_CONSTANT CUtensorMap mapT,
+     const float* __restrict__ mask, const float* __restrict__ lnScale, const float* __restrict__ lnOffset, const half* __restrict__ WpT,
+     const half* __restrict__ WgT, const half* __restrict__ WlT, uint8_t* __restrict__ a8, uint8_t* __restrict__ b8, int n, int np, size_t cs, bool T) {
+ #if LF_TC5A
+@@ -605,8 +615,8 @@ __device__ __forceinline__ void commitMc(uint64_t* m, uint16_t mask) {
+ // stage is refilled only once every CTA's GEMM2 has read it (wFree counts CL commits, multicast). Partners walk the
+ // same number of blocks: one past the rows is a dummy (its loads zero, its stores clipped).
+ template <int CL>
+-__global__ void __launch_bounds__(448, 1) transTc(const __grid_constant__ CUtensorMap mapX, const __grid_constant__ CUtensorMap mapW1,
+-    const __grid_constant__ CUtensorMap mapW2, const __grid_constant__ CUtensorMap mapW1s, const __grid_constant__ CUtensorMap mapW2s, __nv_bfloat16* __restrict__ x, const float* __restrict__ lnScale, const float* __restrict__ lnOffset,
++__global__ void __launch_bounds__(448, 1) transTc(const LF_GRID_CONSTANT CUtensorMap mapX, const LF_GRID_CONSTANT CUtensorMap mapW1,
++    const LF_GRID_CONSTANT CUtensorMap mapW2, const LF_GRID_CONSTANT CUtensorMap mapW1s, const LF_GRID_CONSTANT CUtensorMap mapW2s, __nv_bfloat16* __restrict__ x, const float* __restrict__ lnScale, const float* __restrict__ lnOffset,
+     size_t rows) {
+ #if LF_TC5A
+   using namespace trs;
+@@ -845,7 +855,7 @@ inline bool transTcRun(bool pair16, float* x, size_t rows, int Cin, int I, const
+ // product a tile into a double-buffered tensor-memory D; warps 2-5 add D, ob and the pair in f32, round to bf16 in
+ // place in the pair tile and TMA store it back.
+ namespace gout { struct Lay { static constexpr uint32_t A = 0, P = 65536, W = 131072, OB = W + 32768, BAR = OB + 512, BYTES = BAR + 256; }; }
+-__global__ void __launch_bounds__(192, 1) gridOutTc(const __grid_constant__ CUtensorMap mapG, const __grid_constant__ CUtensorMap mapP,
++__global__ void __launch_bounds__(192, 1) gridOutTc(const LF_GRID_CONSTANT CUtensorMap mapG, const LF_GRID_CONSTANT CUtensorMap mapP,
+     const half* __restrict__ WoT, const float* __restrict__ ob, int n, int a0, int A) {
+ #if LF_TC5A
+   using L = gout::Lay;
+@@ -985,8 +995,8 @@ namespace tout {
+ struct Lay { static constexpr uint32_t STG = 98304, A = 0, T2 = 32768, PR = 65536, W = 2 * STG, OB = W + 32768, LN = OB + 512, BAR = LN + 1024, BYTES = BAR + 256; };
+ }
+ __device__ __forceinline__ void lnSync() { asm volatile("bar.sync 3, 128;" ::: "memory"); }   // (warps 2-5)
+-__global__ void __launch_bounds__(320, 1) triOutTc(const __grid_constant__ CUtensorMap mapProd, const __grid_constant__ CUtensorMap mapT2,
+-    const __grid_constant__ CUtensorMap mapP, const float* __restrict__ cnScale, const float* __restrict__ cnOffset, const half* __restrict__ WoT,
++__global__ void __launch_bounds__(320, 1) triOutTc(const LF_GRID_CONSTANT CUtensorMap mapProd, const LF_GRID_CONSTANT CUtensorMap mapT2,
++    const LF_GRID_CONSTANT CUtensorMap mapP, const float* __restrict__ cnScale, const float* __restrict__ cnOffset, const half* __restrict__ WoT,
+     const float* __restrict__ ob, int L, int Lp) {
+ #if LF_TC5A
+   using T = tout::Lay;
+diff --git a/ef2/src/pair90.cuh b/ef2/src/pair90.cuh
+index 38f5586..b2e71eb 100644
+--- a/ef2/src/pair90.cuh
++++ b/ef2/src/pair90.cuh
+@@ -10,6 +10,16 @@
+ // Both: persistent CTAs of three warpgroups (one producer, two consumers of 64 rows each), the pair bf16 (PAIR16) or f32.
+ // The design follows biohub's esm 3.5.1 "fast" Hopper kernels (opt_core's transition and trimul_native output kernel).
+ #pragma once
++
++// --- sm_61 (Pascal) compatibility: __grid_constant__ is a compute_70+ annotation. These kernels' bodies are
++// gated on their own architecture (LF_TC5A / sm_90a), so on an older card the annotation carries nothing; drop it
++// in that pass so the translation unit still parses. Parameters are then copied instead of read in place.
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 700
++#define LF_GRID_CONSTANT
++#else
++#define LF_GRID_CONSTANT __grid_constant__
++#endif
++
+ #include "triin90.cuh"
+ 
+ namespace tri90 {
+@@ -53,7 +63,7 @@ T90_DEVI void chainSS(float (&acc)[32], uint64_t da, uint64_t db) {
+ }
+ #endif
+ template <bool ZB>
+-__global__ void __launch_bounds__(NTHR, 1) transIn90K(const __grid_constant__ TParams p) {
++__global__ void __launch_bounds__(NTHR, 1) transIn90K(const LF_GRID_CONSTANT TParams p) {
+ #if LF_TRI90
+   extern __shared__ __align__(1024) uint8_t smem[];
+   uint8_t* sX = smem;                                     // [128 rows][256] f16 as 4 slabs of [128 rows][64 ch], 128-byte swizzled rows
+@@ -268,7 +278,7 @@ __global__ void __launch_bounds__(NTHR, 1) transIn90K(const __grid_constant__ TP
+ }
+ 
+ template <bool ZB>
+-__global__ void __launch_bounds__(NTHR, 1) triOut90K(const __grid_constant__ OParams p) {
++__global__ void __launch_bounds__(NTHR, 1) triOut90K(const LF_GRID_CONSTANT OParams p) {
+ #if LF_TRI90
+   extern __shared__ __align__(1024) uint8_t smem[];
+   uint8_t* sX = smem;                                     // per consumer warpgroup: [256 ch][64 tok] bf16 as 4 boxes of [64 ch][64 tok] (8 KB)
+@@ -416,7 +426,7 @@ T90_DEVI void chain32s(float (&acc)[16], uint64_t da, uint64_t db) {
+ T90_DEVI uint32_t lds32(uint32_t a) { uint32_t v; asm volatile("ld.shared.b32 %0, [%1];\n" : "=r"(v) : "r"(a)); return v; }
+ T90_DEVI void sts32(uint32_t a, uint32_t v) { asm volatile("st.shared.b32 [%0], %1;\n" :: "r"(a), "r"(v) : "memory"); }
+ #endif
+-__global__ void __launch_bounds__(NTHR, 1) triOutG90K(const __grid_constant__ GParams p) {
++__global__ void __launch_bounds__(NTHR, 1) triOutG90K(const LF_GRID_CONSTANT GParams p) {
+ #if LF_TRI90
+   extern __shared__ __align__(1024) uint8_t smem[];
+   uint8_t* sX = smem;                                     // per warpgroup [256 ch][64 tok] bf16 (4 boxes of [64 ch][64 tok])
+diff --git a/ef2/src/triin90.cuh b/ef2/src/triin90.cuh
+index 17998af..c27e766 100644
+--- a/ef2/src/triin90.cuh
++++ b/ef2/src/triin90.cuh
+@@ -6,6 +6,16 @@
+ // shared memory, the epilogue staged by stmatrix and stored by TMA). 20 weight blocks of 64 outputs: 16 for the a/b planes (32 gates, then
+ // the 32 projections they gate), 4 for t2. The design follows biohub's esm 3.5.1 "fast" Hopper kernels (opt_core's trimul_native K1).
+ #pragma once
++
++// --- sm_61 (Pascal) compatibility: __grid_constant__ is a compute_70+ annotation. These kernels' bodies are
++// gated on their own architecture (LF_TC5A / sm_90a), so on an older card the annotation carries nothing; drop it
++// in that pass so the translation unit still parses. Parameters are then copied instead of read in place.
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 700
++#define LF_GRID_CONSTANT
++#else
++#define LF_GRID_CONSTANT __grid_constant__
++#endif
++
+ #include <cuda.h>
+ #include <cuda_fp16.h>
+ #include <cuda_bf16.h>
+@@ -270,7 +280,7 @@ T90_DEVI void ln_rows32(uint32_t (&fa)[KS][4], uint32_t sA, int rowA, int rowB,
+ 
+ // GATE: the four t2 blocks too (else the gated output kernel computes the gate itself, pair90.cuh's triOutG90K)
+ template <bool HAS_MASK, bool ZF32, bool GATE>
+-__global__ void __launch_bounds__(NTHR, 1) triIn90K(const __grid_constant__ Params p) {
++__global__ void __launch_bounds__(NTHR, 1) triIn90K(const LF_GRID_CONSTANT Params p) {
+ #if LF_TRI90
+   using TL = Tile<ZF32>;
+   constexpr int SMEM_A = TL::BYTES, NKCA = TL::NKCA, CHUNK_CH = TL::CH;

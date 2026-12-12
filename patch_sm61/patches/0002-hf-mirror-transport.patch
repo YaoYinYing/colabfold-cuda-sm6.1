@@ -1,0 +1,43 @@
+diff --git a/featurise/fetch.h b/featurise/fetch.h
+index 23000ff..99a9969 100644
+--- a/featurise/fetch.h
++++ b/featurise/fetch.h
+@@ -115,6 +115,20 @@ inline std::string home() {
+   return std::string(user) + "/.cache/localfold";
+ }
+ 
++// (local patch: pascal-sm61 branch) LF_HF_MIRROR sends huggingface.co requests to a reachable mirror. Transport only -
++// the canonical URL is still what `.source` records and compares, so switching mirror never re-downloads a bundle nor
++// makes an interrupted one look current. Same bytes, same paths, no checksum in this fetcher (Content-Length only).
++inline std::string transportUrl(const std::string& url) {
++  const char* mirror = std::getenv("LF_HF_MIRROR");
++  const std::string from = "https://huggingface.co/";
++  if (mirror && *mirror && url.compare(0, from.size(), from) == 0) {
++    std::string base = mirror;
++    if (base.back() != '/') base += '/';
++    return base + url.substr(from.size());
++  }
++  return url;
++}
++
+ struct Lock {          // one fetch of a directory at a time
+   int fd;
+   explicit Lock(const std::string& dir) {
+@@ -128,7 +142,7 @@ struct Lock {          // one fetch of a directory at a time
+ inline void download(const std::string& url, const std::string& path, const std::string& range = "") {
+   std::string part = path + ".part";
+   std::string command = "curl -s -f -L" + search::CURL_AGENT + " --retry 3 --max-time 3600" + (range.empty() ? "" : " -r " + range) +
+-                        " -o " + search::shellQuote(part) + " " + search::shellQuote(url);
++                        " -o " + search::shellQuote(part) + " " + search::shellQuote(transportUrl(url));
+   // 🔴 FOUR ATTEMPTS, NOT ONE: curl's --retry retries a timeout or a 5xx, not a connection dropped mid-transfer - and
+   // ESM-C 6B is 5.5 GB in eight ranges of ~680 MB, one of which failed on a Colab T4's first fetch, failing the fold
+   for (int attempt = 0;; ++attempt) {
+@@ -143,7 +157,7 @@ inline void download(const std::string& url, const std::string& path, const std:
+ // a file's size from its headers, after any redirect (the last Content-Length curl saw)
+ inline long long remoteSize(const std::string& url) {
+   int status = 0;
+-  std::string headers = search::runCapture("curl -s -f -L -I" + search::CURL_AGENT + " --retry 3 " + search::shellQuote(url), status);
++  std::string headers = search::runCapture("curl -s -f -L -I" + search::CURL_AGENT + " --retry 3 " + search::shellQuote(transportUrl(url)), status);
+   if (status != 0) throw std::runtime_error("could not reach " + url);
+   long long size = -1;
+   size_t at = 0;

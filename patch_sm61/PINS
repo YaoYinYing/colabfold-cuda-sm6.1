@@ -1,0 +1,5 @@
+# The exact upstream state these patches are aligned to. Anything else is untested.
+colabfold-cuda        c55cb2a79f64b2ea147161318a724190a3f7f794
+colabfold-cuda-cpp    e846f87bd27301402c6a243a04115c3fa46eabd1   (submodule cpp/)
+cuda-toolkit          12.8   (compiles sm_61; CUDA 13 drops offline compilation below compute_75)
+patched-verified-on   2026-12-12, Quadro P4000 (compute capability 6.1, 14 SM, 8 GB), driver 575.57.08
