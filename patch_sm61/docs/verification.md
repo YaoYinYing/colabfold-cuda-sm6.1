@@ -76,3 +76,45 @@ md5 相同是"补丁未改变数值行为"的直接证据；**二进制体积相
   单卡走不到）、多卡、配体/核酸/多链、`ef2`/`af3` 的 gate 整跑、`mfold`/`msap`/`bioemu2`/`rfd4p` 的实跑。
   待跑项见 `docs/coverage-matrix.txt`。
 - `af3` 的坐标层面等价性：pLDDT/pTM 命中而 RMSD 超容差，属未解问题，不要当成"已通过"。
+
+
+## 覆盖重测（16 项，2026-12-12）
+
+矩阵与每项的目的见 `docs/coverage-matrix.txt`；逐行原始数据在实验工作区的 `logs/coverage.tsv`。
+判定口径与上面完全一致（pLDDT/pTM 取自报值，RMSD 用 `af3/score.py`，基线是 A100 的 `gate-baseline.json`）。
+
+`python3 af2/gate.py --only=folds` 整跑结果：
+
+```
+6mrr                     RMSD 1.900  pLDDT 84.59  pTM 0.6096   ok
+5caj                     RMSD 20.209 pLDDT 31.42  pTM 0.2062   MOVED
+5caj-template            RMSD 0.218  pLDDT 97.25  pTM 0.9265   ok
+1brs-multimer            RMSD 15.861 pLDDT 39.21  pTM 0.2062   MOVED
+1brs-multimer-template   RMSD 0.272  pLDDT 95.58  pTM 0.8948   ok
+6mrr-x12-monomer         RMSD 1.020  pLDDT 79.06  pTM 0.2370   MOVED
+5caj-msa                 RMSD 1.817  pLDDT 95.88  pTM 0.9144   ok
+# ok=4 moved=3 failed=0
+```
+
+**`failed=0`**。三个 MOVED 集中在上游自己标注为"未定答案"的 sans-template / sans-MSA case；
+`sans-template` 的 5caj 与 1brs 分别是 20.2 Å 与 15.9 Å 的未折叠答案，其 RMSD 对基线的 1.2 Å 与 0.3 Å 偏移
+属该量级的正常摆动（gate 源码注释也这么写）。
+
+### 由此得到的两条新结论
+
+1. **`boltz2` 的 RMSD 偏差是模型特有的**：af3 默认权重在 `af3-6mrr` 三项全中（87.76 / 0.7658 / 0.617
+   vs 87.77 / 0.7653 / 0.616），而 boltz2 只在 RMSD 上偏离 0.195 Å。不要把这个偏差归给 sm_61 的算术。
+2. **8 GB 的实际容量边界高于此前估计**：`6mrr-x12-monomer`（816 tokens）在 gate 里跑通（1489 s），
+   `5caj A ×2`（522 tokens）单独跑也通过（501 s）。此前"8 GB 只够短序列"的说法是没测就下的结论。
+
+### 重测时发现并修掉的一个测试工具 bug
+
+第一轮覆盖结果里 `ef2-6mrr-300m` 与 `ef2-1tim-300m` 的 md5 与 600m 行完全相同——`coverage_run.py` 只在
+`port == "af3"` 时追加 `--model=`，ef2 的 `--model=ef2-fast-300m` 被静默丢弃。修好后重跑：
+
+| case | ef2 600m | ef2 300m |
+|---|---|---|
+| 6mrr | 77.30 / 0.7373 / 1.579 | 83.12 / 0.8185 / 1.697 |
+| 1tim | 91.23 / 0.9568 / 1.285 | 89.31 / 0.9326 / 1.154 |
+
+教训：**"两行数字一模一样"应当先怀疑参数没生效**，而不是当成"两个模型给出同样答案"。md5 对比是最快的判据。
