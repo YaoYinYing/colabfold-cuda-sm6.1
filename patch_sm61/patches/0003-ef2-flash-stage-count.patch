@@ -1,0 +1,22 @@
+diff --git a/af3/src/flash.cuh b/af3/src/flash.cuh
+index e30a2c2..c9265c7 100644
+--- a/af3/src/flash.cuh
++++ b/af3/src/flash.cuh
+@@ -1978,10 +1978,14 @@ void flashGridHalfLaunch(const half* qkvg, const half* bias, int stride, const f
+   // ...up to ~1700 tokens, where the longer key loop's per-tile cost overtakes the occupancy (1536: 106.7
+   // against 120.7 us; 1800: 162.3 against 154.0; 2088: 194 against 180)
+   constexpr int BK = D == 48 ? 48 : FA_BK;
+-  // no more warps than the device's shared memory allows (a T4's 64 KB)
+-  if (!fitsSmem(2 * faStage<D, 4, BK>())) warps = 2;
+-  // (64-key tiles: their own shared memory checked - 66 KB double-buffered at 4 warps, past a 64 KB device)
++  // the stages a launch asks for: ONE on a register-staged device (REG - the next tile waits in registers, and the kernel
++  // reads stage 0 only: `int st = REG ? 0 : tile & 1`), two where cp.async double-buffers. This is the same (REG ? 1 : 2)
++  // factor setFlashSmem and the launch below use, and the warps gate must agree with them: at D 64 the 64-key stage is
++  // 27,904 B, one of it - all this card's 48 KB a block needs - against the 55,808 B the two-stage count asked for, which
++  // read as "does not fit" and sent 64-wide heads to the 2-warp case that has no such build (sm_61, P4000).
+   const int stages = flashRegStaged() ? 1 : 2;
++  // no more warps than the device's shared memory allows (a T4's 64 KB)
++  if (!fitsSmem(stages * faStage<D, 4, BK>())) warps = 2;
+   if constexpr (D == 48) {
+     if (n >= 1700 && warps == 4 && fitsSmem(stages * faStage<D, 4, FA_BK>())) {
+       flashGridHalfAt<D, 4, FA_BK>(qkvg, bias, stride, mask, out, n, heads, r0, rows, tr, scale, qBias);

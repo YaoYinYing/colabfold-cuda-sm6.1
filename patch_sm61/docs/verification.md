@@ -1,0 +1,78 @@
+# 验证记录：sm_61 上的实测数字与复现步骤
+
+实测时间 2026-12-12。被测状态 = `PINS` 的 pin + `patch_sm61/patches/` 三个补丁。
+
+## 环境
+
+| 项 | 值 |
+|---|---|
+| GPU | Quadro P4000，compute capability **6.1**，14 SM，8 GB，`smemPerBlockOptin` 49,152 B |
+| 驱动 / 工具链 | 575.57.08 / CUDA **12.8**（`/usr/local/cuda-12.8`，不在默认 PATH） |
+| 系统 | Debian 13，内核 6.12，g++ 14.2.0，40 核，30 GB |
+| 调度 | Slurm，`normal` 分区 1 节点 1 GPU（作业必须 `--gres=gpu:1`） |
+| 权重源 | `LF_HF_MIRROR=https://hf-mirror.com/`（该机 `huggingface.co` 与 `cdn-lfs` 均超时） |
+
+## 构建
+
+```bash
+export PATH=/usr/local/cuda-12.8/bin:$PATH
+bash build.sh --archs="61"          # 或 bash build.sh <port> --archs="61" 单端口
+```
+
+| 端口 | 补丁前 error | 补丁后 error | 二进制 | `.arch` stamp |
+|---|---|---|---|---|
+| af2 | 22 | 0 | 19,007,384 B | `sm_61` |
+| ef2 | 28 | 0 | 18,480,744 B | `sm_61` |
+| af3 | 24 | 0 | 21,969,336 B | `sm_61` |
+
+补丁前 72 条 error 是 `__grid_constant__`（compute_70+），2 条是 `__nanosleep`。
+
+## fold 结果
+
+输入统一为 `fixtures/6mrr-crystal.pdb` chain A（68 残基，单链，无配体、无模板、不用 `--search`）。
+
+```bash
+export LF_HF_MIRROR=https://hf-mirror.com/
+./cf-af2 --sequence=<6MRR 序列> --seed=0 --weights-dir=<dir> --out=af2.pdb
+./cf-ef2 --sequence=<6MRR 序列> --seed=0 --weights-dir=<dir> --out=ef2.pdb      # 默认 ef2-fast-600m
+./cf-af3 --sequence=<6MRR 序列> --seed=0 --model=boltz2 --weights-dir=<dir> --out=af3.pdb
+python3 af3/score.py <fold>.pdb fixtures/6mrr-crystal.pdb     # 得到 "CA RMSD x A"
+```
+
+| 端口 / 模型 | pLDDT（自报） | pTM | CA RMSD | 基线（A100, `*gate-baseline.json`） | 判定 |
+|---|---|---|---|---|---|
+| af2 | 84.59 | 0.6096 | 1.900 | 84.64 / 0.6093 / 1.907 | 三项命中 |
+| ef2 `ef2-fast-600m` | 77.30 | 0.7373 | 1.579 | 77.29 / 0.7373 / 1.575 | 三项命中 |
+| af3 `boltz2` | 96.71 | 0.8083 | 0.773 | 96.49 / 0.8093 / 0.578 | RMSD 超容差 **0.195 Å** |
+| ef2 `ef2-fast-300m` | 83.12（CA 口径 88.02） | 0.8185 | 1.697 | 无基线（gate 只在默认模型上有记录） | 不可比，仅作 reach |
+
+**口径警告**：`pLDDT` 的跨卡对照只能用端口**自报值**。同一份 ef2 输出，自报 83.12 是**全原子**均值，
+从 PDB 的 CA B-factor 算是 88.02；用错口径会把与基线的差从 5.8 夸大成 10.7。
+
+时间参考（权重已缓存，GPU 独占）：af2 `passes 3206 ms`、af3 trunk 3726 + diffusion 4216 + confidence 109 ms、
+ef2 trunk 463 + sampler 2051（138 steps）+ confidence 18 ms。首次运行另加权重下载（af2 74 MB、af3 boltz2 1.1 GB）。
+
+## 可重复性
+
+| 对比 | 结果 |
+|---|---|
+| 两次独立构建的 af2 `fold.pdb` | md5 相同 `2fe0930b…` |
+| 两次独立构建的 af3 `fold.pdb` | md5 相同 `057041…` |
+| ef2 修复后同 seed 两次 | md5 相同 `4008b45d…` |
+
+md5 相同是"补丁未改变数值行为"的直接证据；**二进制体积相同不能说明行为**——`0003` 正是体积不变、行为改变。
+
+## 两条踩过的坑（复现时最容易重犯）
+
+1. **`--gres=gpu:1` 不是可选项**。漏掉时 Slurm 会在同一块卡上并发两个作业，被抢占的显存会让 8 GB 的
+   model 报 `CUDA out of memory at af3/src/common.cuh:2652`。独占重跑后 `ef2-fast-600m` 正常出结构。
+   显存/OOM 类结论必须先确认没有并发作业。
+2. **`bash build.sh` 每次启动会清空 `/tmp/localfold-cuda-build.log`**。多端口连续构建时，必须先归档上一个
+   端口的日志再编下一个，否则前一次的失败证据会被下一次启动抹掉。
+
+## 未复现 / 未覆盖
+
+- 长序列（单卡真正的高占用闸门是 `trunk.cuh` 的 `foldFits(tokens)`；`n≥1700` 是选多卡 sharded trunk 的分支，
+  单卡走不到）、多卡、配体/核酸/多链、`ef2`/`af3` 的 gate 整跑、`mfold`/`msap`/`bioemu2`/`rfd4p` 的实跑。
+  待跑项见 `docs/coverage-matrix.txt`。
+- `af3` 的坐标层面等价性：pLDDT/pTM 命中而 RMSD 超容差，属未解问题，不要当成"已通过"。
