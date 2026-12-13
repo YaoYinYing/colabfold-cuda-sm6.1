@@ -131,3 +131,63 @@ md5 相同是"补丁未改变数值行为"的直接证据；**二进制体积相
 | 1tim | 91.23 / 0.9568 / 1.285 | 89.31 / 0.9326 / 1.154 |
 
 教训：**"两行数字一模一样"应当先怀疑参数没生效**，而不是当成"两个模型给出同样答案"。md5 对比是最快的判据。
+
+
+## 折叠上限 benchmark（2026-12-12，26 个点，1 卡）
+
+控制变量：6MRR chain A（68 aa，单链、无 MSA、无模板、无配体）同源串接 `--sequence=A:A:…`，N 份 = 68N tokens。
+原始数据 `logs/bench.tsv` 与 `logs/bench/<key>/stdout.txt`（含 `--mem` 分阶段显存）；完整报告见本次实测工作区的
+`logs/bench-summary.md`。
+
+### 上限（两个量分开说）
+
+| 端口 | 完成到 | 被接受但预算内没跑完 | 开始拒绝/OOM | 二进制自报上限 |
+|---|---:|---:|---:|---:|
+| af2（model_1_ptm） | **1088** tokens（3123 s） | 2448（峰值 7971 MiB） | **3264**（OOM） | 无此机制 |
+| ef2（ef2-fast-600m） | **1088** tokens（261 s） | — | **2448** | **~2106 tokens** |
+| af3（boltz2） | **544** tokens（776 s） | — | **1632** | **~1143 tokens** |
+
+拒绝句是二进制自己算的显存账，比 OOM 干净：
+
+```
+2448 tokens do not fit this card: the fold needs ~6.6 GB of it and 5.0 GB is free - it folds up to ~2106 tokens
+1632 tokens do not fit this card: the fold needs ~6.3 GB of it and 4.3 GB is free - it folds up to ~1143 tokens
+```
+
+**af2 没有 `foldFits`**（`af2/src/` 搜 `fits up to` 为空，只有 `ef2/src/ef2.cu:199`、`af3/src/trunk.cuh:538` 有），
+所以它的上限只能从分配失败反推，粒度更粗。
+
+### 时间标度 `t = a·n^k`
+
+| 端口 | k | a | R² | 点数 |
+|---|---:|---:|---:|---:|
+| af2 | **2.43** | 1.18e-4 | 0.9983 | 6 |
+| ef2 | **1.52** | 5.1e-3 | 0.9831 | 4 |
+| af3 | **2.00** | 2.44e-3 | 0.9981 | 3 |
+
+af2 的 k=2.43 落在 2 与 3 之间：attention 是 n²、triangle 更新是 n³，两者混合。**实际含义：长度翻倍，
+af2 时间约 ×5.4**。ef2 的 1.52 说明它更接近按 token 线性。
+
+只用**完成**的点拟合——超时点是时间的下界而非测量值，纳入会把 k 压低。
+
+### 显存
+
+| 端口 | 线性 vs 二次（RSS 比） | 说明 |
+|---|---|---|
+| af2 | 1.024 → 不可区分 | 这个范围分不开线性项与 n² 项 |
+| ef2 | 0.988 → 不可区分 | 同上 |
+| af3 | 1.279 → 偏线性 | 权重本身占主导（68 tokens 就 5.1 GB） |
+
+### 一个必须记住的异常：更小的输入可能失败
+
+**ef2 在 816 tokens OOM，而在 1088 tokens 完成**，且 816 的峰值（8037 MiB）**高于** 1088（7415 MiB）。
+两次重跑复现同样数字。失败句点名了缓冲区：
+
+```
+out of device memory: scratch slot.6 (ftri.out) wants 0.68 GB; scratch holds 3.92 GB,
+0.36 of 8.48 GB free, 0.17 of it the pool's idle pages (out of memory)
+```
+
+即该长度选出的 tile/warp 变体要的 scratch 比更长输入还大 —— 与 `0003` 同一族的 kernel-variant 选择问题，
+不是卡的容量属性。**实践含义：把 816 tokens 当作"不可靠"而非"不可能"**；遇到这类 OOM 先试邻近长度，
+不要据此宣布上限。
