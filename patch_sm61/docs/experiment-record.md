@@ -9,7 +9,7 @@
 | 硬件 | Quadro P4000，CC 6.1，14 SM，8 GB；`smemPerBlockOptin` 49152 B |
 | 系统 | Debian 13，内核 6.12，g++ 14.2.0，40 核 / 30 GB |
 | 工具链 | CUDA 12.8（`/usr/local/cuda-12.8`，默认不在 PATH），驱动 575.57.08 |
-| 上游 | `sokrypton/colabfold-cuda` @ `c55cb2a`，`cpp/` 子模块 @ `e846f87` |
+| 上游 | `sokrypton/colabfold-cuda` @ `c55cb2a`（2026-12-13 重新对齐到 `a567807`），`cpp/` 子模块 @ `e846f87`（对齐后 `8ee1833`） |
 | 本地分支 | `pascal-sm61`（两处补丁，见 4 材料） |
 
 ## 1 目的

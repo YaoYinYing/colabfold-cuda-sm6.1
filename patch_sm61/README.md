@@ -3,9 +3,12 @@
 本目录只放**补丁与文档**，不改动本仓库其他任何文件。补丁对齐到 `PINS` 记录的精确上游状态：
 
 ```
-colabfold-cuda      c55cb2a79f64b2ea147161318a724190a3f7f794
-colabfold-cuda-cpp  e846f87bd27301402c6a243a04115c3fa46eabd1   (submodule cpp/)
+colabfold-cuda      a56780725c926e4c11082c67c6b1acb7c2e0e589
+colabfold-cuda-cpp  8ee1833cbaed1a95cd7e80dfae25ae38c2b46695   (submodule cpp/)
 ```
+
+补丁已重新对齐到 `a567807`（2026-12-13）：`0001`/`0003` 与原 `c55cb2a` 版本逐字节相同（它们改的文件上游没动），
+`0002` 重新生成（`cpp/featurise/fetch.h` 在两个 pin 之间移动了 32 行并删改 139 行，锚点仍在、只是行号变了）。
 
 实测环境：Quadro P4000（`compute capability 6.1`，14 SM，8 GB，`smemPerBlockOptin` 49,152 B），
 CUDA toolkit **12.8**（CUDA 13 起不再离线编译 `compute_75` 以下，故必须锁 12.8），Debian 13，g++ 14.2.0。
@@ -39,8 +42,8 @@ cuBLAS 12.8 仍带 sm_61 内核（256×256 SGEMM 实测通过）。
 ```bash
 git clone --recursive https://github.com/sokrypton/colabfold-cuda
 cd colabfold-cuda
-git checkout c55cb2a                      # 对齐 PINS
-git submodule update --init cpp           # cpp/ 必须在 e846f87
+git checkout a567807                      # 对齐 PINS
+git submodule update --init cpp           # cpp/ 必须在 8ee1833
 
 bash patch_sm61/apply.sh --check          # 只验证能否干净应用
 bash patch_sm61/apply.sh                  # 应用三个补丁

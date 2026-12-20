@@ -1,5 +1,8 @@
 # The exact upstream state these patches are aligned to. Anything else is untested.
-colabfold-cuda        c55cb2a79f64b2ea147161318a724190a3f7f794
-colabfold-cuda-cpp    e846f87bd27301402c6a243a04115c3fa46eabd1   (submodule cpp/)
+colabfold-cuda        a56780725c926e4c11082c67c6b1acb7c2e0e589
+colabfold-cuda-cpp    8ee1833cbaed1a95cd7e80dfae25ae38c2b46695   (submodule cpp/)
 cuda-toolkit          12.8   (compiles sm_61; CUDA 13 drops offline compilation below compute_75)
 patched-verified-on   2026-12-12, Quadro P4000 (compute capability 6.1, 14 SM, 8 GB), driver 575.57.08
+# Re-aligned to a567807 on 2026-12-13. 0001 and 0003 are byte-identical to the c55cb2a versions (the files they
+# touch are unchanged upstream); 0002 was re-cut because cpp/featurise/fetch.h moved 32 lines and lost 139 more
+# between e846f87 and 8ee1833 - its anchors (download/remoteSize's curl lines) survived, only the line numbers moved.
