@@ -1,0 +1,35 @@
+{
+ "model": "boltz2",
+ "seq": "b512",
+ "ts": "2026-12-24T22:47:53",
+ "warm_ms": 658899.4,
+ "warm_totals_all": [
+  "658945.7",
+  "658899.4"
+ ],
+ "warm_rc": 0,
+ "warm_wall_s": 1318.9,
+ "warm_peak_mib": 7800,
+ "warm_base_mib": 1772,
+ "warm_tail": [
+  "mean pLDDT 34.91  pTM 0.2128  -> /mnt/data_0/software/colabfold_cuda/logs/bench-repro-p4000/boltz2_batch1.pdb",
+  "fold 1: trunk 592047.3 ms (4 passes), diffusion 48963.1 ms (200 steps x 1), confidence 17508.5 ms, total 658899.4 ms",
+  "af3: stopped"
+ ],
+ "e2e0_tail": [
+  "mean pLDDT 34.91  pTM 0.2128  -> /mnt/data_0/software/colabfold_cuda/logs/bench-repro-p4000/boltz2_e2e0.pdb",
+  "fold 1: trunk 591305.4 ms (4 passes), diffusion 49001.4 ms (200 steps x 1), confidence 17498.6 ms, total 658186.4 ms"
+ ],
+ "e2e1_tail": [
+  "mean pLDDT 34.91  pTM 0.2128  -> /mnt/data_0/software/colabfold_cuda/logs/bench-repro-p4000/boltz2_e2e1.pdb",
+  "fold 1: trunk 591460.7 ms (4 passes), diffusion 49060.0 ms (200 steps x 1), confidence 17469.6 ms, total 658374.1 ms"
+ ],
+ "e2e_s": [
+  658.96,
+  659.15
+ ],
+ "e2e_peak_mib": [
+  7800,
+  7800
+ ]
+}

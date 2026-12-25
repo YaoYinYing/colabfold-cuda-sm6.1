@@ -178,3 +178,7 @@ af2 的 k=2.43 意味着**长度翻倍、时间约 ×5.4**；ef2 的 1.52 更接
 | `docs/runbook.md` | 构建/冒烟/gate 解读与环境排查手册 |
 | `docs/coverage-matrix.txt` | 覆盖面重测的 16 项矩阵（迭代用） |
 | `docs/experiment-record.md` | 实验记录（九节：目的/策略/方法/材料/结果/结论/下一步/教训） |
+| `bench/REPORT.md` | P4000 上按 `bench/references/REPRODUCE.md` 口径的 benchmark（b512，4 passes，200 steps，1 sample）与 A100 对照 |
+| `bench/p4000-results.tsv` | P4000 实测数字表（warm / e2e / 峰值 / 各相位 / pLDDT） |
+| `bench/boltz2.json`, `bench/af3.json` | 每模型的原始记录（JSON） |
+| `bench/bench_repro_p4000.py` | 跑批脚本（同 `ours_today.py` 口径） |
