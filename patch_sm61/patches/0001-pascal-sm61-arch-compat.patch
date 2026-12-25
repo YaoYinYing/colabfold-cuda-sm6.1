@@ -1,5 +1,5 @@
 diff --git a/af3/src/flash_tc5.cuh b/af3/src/flash_tc5.cuh
-index a3f7b16..f0c23f1 100644
+index 93a4ec8..232483f 100644
 --- a/af3/src/flash_tc5.cuh
 +++ b/af3/src/flash_tc5.cuh
 @@ -11,6 +11,16 @@
@@ -42,7 +42,7 @@ index a3f7b16..f0c23f1 100644
  #if LF_TC5A
    using namespace th;
 diff --git a/af3/src/glu90.cuh b/af3/src/glu90.cuh
-index df13ac0..64cd887 100644
+index 376859c..b20bc02 100644
 --- a/af3/src/glu90.cuh
 +++ b/af3/src/glu90.cuh
 @@ -15,6 +15,16 @@
@@ -88,7 +88,7 @@ index b6e43b8..47ab693 100644
    __syncthreads();
    if (t == 0) *f.gen = gen;
 diff --git a/af3/src/pair_tc5.cuh b/af3/src/pair_tc5.cuh
-index efcf3d6..b35a0a6 100644
+index 348042c..8ca2a81 100644
 --- a/af3/src/pair_tc5.cuh
 +++ b/af3/src/pair_tc5.cuh
 @@ -9,6 +9,16 @@
@@ -108,9 +108,9 @@ index efcf3d6..b35a0a6 100644
  #include "flash_tc5.cuh"
  
  
-@@ -108,8 +118,8 @@ template <int N> __device__ __forceinline__ void bulkWaitRead() { asm volatile("
+@@ -127,8 +137,8 @@ template <int N> __device__ __forceinline__ void bulkWaitRead() { asm volatile("
  template <int N> __device__ __forceinline__ void bulkWait() { asm volatile("cp.async.bulk.wait_group %0;" :: "n"(N) : "memory"); }
- __device__ __forceinline__ void epiSync() { asm volatile("bar.sync 1, 128;" ::: "memory"); }   // (warps 4-7)
+ __device__ __forceinline__ void epiSync() { asm volatile("barrier.cta.sync 1, 128;" ::: "memory"); }   // (warps 4-7)
  
 -__global__ void __launch_bounds__(320, 1) gridInTc(const __grid_constant__ CUtensorMap mapP, const __grid_constant__ CUtensorMap mapO,
 -    const __grid_constant__ CUtensorMap mapK, const __grid_constant__ CUtensorMap mapV, const float* __restrict__ lnScale,
@@ -119,7 +119,7 @@ index efcf3d6..b35a0a6 100644
      const float* __restrict__ lnOffset, const half* __restrict__ WqT, int n, int a0, int A, int wa0, bool tr, const half* __restrict__ WbT,
      half* __restrict__ bias, int heads, int stride, bool swap, const float* __restrict__ qb, bool qkvg) {
  #if LF_TC5A
-@@ -351,7 +361,7 @@ inline bool gridInTcRun(bool pair16, const float* pair, const float* lnScale, co
+@@ -370,7 +380,7 @@ inline bool gridInTcRun(bool pair16, const float* pair, const float* lnScale, co
  namespace tri {
  struct Lay { static constexpr uint32_t A = 0, WP = 65536, WG = WP + 65536, WL = WG + 65536, LN = WL + 32768, BAR = LN + 1024, BYTES = BAR + 256; };
  }
@@ -128,7 +128,7 @@ index efcf3d6..b35a0a6 100644
      const float* __restrict__ mask, const float* __restrict__ lnScale, const float* __restrict__ lnOffset, const half* __restrict__ WpT,
      const half* __restrict__ WgT, const half* __restrict__ WlT, uint8_t* __restrict__ a8, uint8_t* __restrict__ b8, int n, int np, size_t cs, bool T) {
  #if LF_TC5A
-@@ -605,8 +615,8 @@ __device__ __forceinline__ void commitMc(uint64_t* m, uint16_t mask) {
+@@ -624,8 +634,8 @@ __device__ __forceinline__ void commitMc(uint64_t* m, uint16_t mask) {
  // stage is refilled only once every CTA's GEMM2 has read it (wFree counts CL commits, multicast). Partners walk the
  // same number of blocks: one past the rows is a dummy (its loads zero, its stores clipped).
  template <int CL>
@@ -139,7 +139,7 @@ index efcf3d6..b35a0a6 100644
      size_t rows) {
  #if LF_TC5A
    using namespace trs;
-@@ -845,7 +855,7 @@ inline bool transTcRun(bool pair16, float* x, size_t rows, int Cin, int I, const
+@@ -864,7 +874,7 @@ inline bool transTcRun(bool pair16, float* x, size_t rows, int Cin, int I, const
  // product a tile into a double-buffered tensor-memory D; warps 2-5 add D, ob and the pair in f32, round to bf16 in
  // place in the pair tile and TMA store it back.
  namespace gout { struct Lay { static constexpr uint32_t A = 0, P = 65536, W = 131072, OB = W + 32768, BAR = OB + 512, BYTES = BAR + 256; }; }
@@ -148,10 +148,10 @@ index efcf3d6..b35a0a6 100644
      const half* __restrict__ WoT, const float* __restrict__ ob, int n, int a0, int A) {
  #if LF_TC5A
    using L = gout::Lay;
-@@ -985,8 +995,8 @@ namespace tout {
+@@ -1004,8 +1014,8 @@ namespace tout {
  struct Lay { static constexpr uint32_t STG = 98304, A = 0, T2 = 32768, PR = 65536, W = 2 * STG, OB = W + 32768, LN = OB + 512, BAR = LN + 1024, BYTES = BAR + 256; };
  }
- __device__ __forceinline__ void lnSync() { asm volatile("bar.sync 3, 128;" ::: "memory"); }   // (warps 2-5)
+ __device__ __forceinline__ void lnSync() { asm volatile("barrier.cta.sync 3, 128;" ::: "memory"); }   // (warps 2-5)
 -__global__ void __launch_bounds__(320, 1) triOutTc(const __grid_constant__ CUtensorMap mapProd, const __grid_constant__ CUtensorMap mapT2,
 -    const __grid_constant__ CUtensorMap mapP, const float* __restrict__ cnScale, const float* __restrict__ cnOffset, const half* __restrict__ WoT,
 +__global__ void __launch_bounds__(320, 1) triOutTc(const LF_GRID_CONSTANT CUtensorMap mapProd, const LF_GRID_CONSTANT CUtensorMap mapT2,
@@ -208,7 +208,7 @@ index 38f5586..b2e71eb 100644
    extern __shared__ __align__(1024) uint8_t smem[];
    uint8_t* sX = smem;                                     // per warpgroup [256 ch][64 tok] bf16 (4 boxes of [64 ch][64 tok])
 diff --git a/ef2/src/triin90.cuh b/ef2/src/triin90.cuh
-index 17998af..c27e766 100644
+index 226d48a..7fc77a0 100644
 --- a/ef2/src/triin90.cuh
 +++ b/ef2/src/triin90.cuh
 @@ -6,6 +6,16 @@

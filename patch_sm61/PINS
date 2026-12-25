@@ -1,8 +1,10 @@
 # The exact upstream state these patches are aligned to. Anything else is untested.
-colabfold-cuda        a56780725c926e4c11082c67c6b1acb7c2e0e589
-colabfold-cuda-cpp    8ee1833cbaed1a95cd7e80dfae25ae38c2b46695   (submodule cpp/)
+colabfold-cuda        fdcebb306e85b0e91f39f092885e6c3bd38b0788
+colabfold-cuda-cpp    d43043f3479a225be6f24b7018b703000a8d57c9   (submodule cpp/)
 cuda-toolkit          12.8   (compiles sm_61; CUDA 13 drops offline compilation below compute_75)
 patched-verified-on   2026-12-12, Quadro P4000 (compute capability 6.1, 14 SM, 8 GB), driver 575.57.08
-# Re-aligned to a567807 on 2026-12-13. 0001 and 0003 are byte-identical to the c55cb2a versions (the files they
-# touch are unchanged upstream); 0002 was re-cut because cpp/featurise/fetch.h moved 32 lines and lost 139 more
-# between e846f87 and 8ee1833 - its anchors (download/remoteSize's curl lines) survived, only the line numbers moved.
+# Re-aligned to a567807 on 2026-12-13, then to fdcebb3 on 2026-12-19. Between a567807 and fdcebb3 four of the files
+# 0001 touches moved (flash_tc5, glu90, pair_tc5 +26/-7 with the graph-capture rebuild, triin90) so 0001 was
+# re-cut mechanically: the LF_GRID_CONSTANT macro and the 17 annotation swaps are unchanged in substance, only the
+# context around pair_tc5's gridInTc moved. 0003 is byte-identical (flash.cuh untouched). 0002 re-applied at a
+# 14-line offset because cpp/featurise/fetch.h moved again between 8ee1833 and d43043f.

@@ -1,7 +1,7 @@
 # sm_61 (Quadro P4000) 架构依赖与可运行性审计
 
 - 项目根：`/mnt/data_0/software/colabfold_cuda`，仓库 `repo/`（`cpp/` 子模块 = sokrypton/colabfold-cpp）
-- 仓库版本：`c55cb2a` (cpp at colabfold-cpp e846f87) — 审计当时的 pin；补丁已于 2026-12-13 重新对齐到 `a567807` / `8ee1833`
+- 仓库版本：`c55cb2a` (cpp at colabfold-cpp e846f87) — 审计当时的 pin；补丁已于 2026-12-13 重新对齐到 `fdcebb3` / `d43043f`
 - 设备：Quadro P4000，compute capability **6.1**，14 SM，1792 CUDA core，8085 MiB，驱动 575.57.08
 - 工具链：CUDA toolkit 12.8 (V12.8.61)，g++ (Debian 14.2.0-19) 14.2.0，Debian 13，40 核 / 30 GB
 - 审计时间：2025-12-12（以下命令输出均为当次实测）

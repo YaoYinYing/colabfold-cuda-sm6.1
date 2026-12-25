@@ -3,12 +3,13 @@
 本目录只放**补丁与文档**，不改动本仓库其他任何文件。补丁对齐到 `PINS` 记录的精确上游状态：
 
 ```
-colabfold-cuda      a56780725c926e4c11082c67c6b1acb7c2e0e589
-colabfold-cuda-cpp  8ee1833cbaed1a95cd7e80dfae25ae38c2b46695   (submodule cpp/)
+colabfold-cuda      fdcebb306e85b0e91f39f092885e6c3bd38b0788
+colabfold-cuda-cpp  d43043f3479a225be6f24b7018b703000a8d57c9   (submodule cpp/)
 ```
 
-补丁已重新对齐到 `a567807`（2026-12-13）：`0001`/`0003` 与原 `c55cb2a` 版本逐字节相同（它们改的文件上游没动），
-`0002` 重新生成（`cpp/featurise/fetch.h` 在两个 pin 之间移动了 32 行并删改 139 行，锚点仍在、只是行号变了）。
+补丁已重新对齐到 `fdcebb3`（2026-12-19，前一次对齐在 `a567807`）：`0001` 重新生成——`a567807→fdcebb3` 之间
+它改的 5 个文件里有 4 个动过（`pair_tc5` 因 graph-capture 改动 +26/−7），实质不变（同一个 `LF_GRID_CONSTANT`
+宏 + 17 处注解替换），只是上下文行变了；`0003` 逐字节不变（`flash.cuh` 没动）；`0002` 在新 `cpp` 上偏移 14 行应用。
 
 实测环境：Quadro P4000（`compute capability 6.1`，14 SM，8 GB，`smemPerBlockOptin` 49,152 B），
 CUDA toolkit **12.8**（CUDA 13 起不再离线编译 `compute_75` 以下，故必须锁 12.8），Debian 13，g++ 14.2.0。
@@ -42,8 +43,8 @@ cuBLAS 12.8 仍带 sm_61 内核（256×256 SGEMM 实测通过）。
 ```bash
 git clone --recursive https://github.com/sokrypton/colabfold-cuda
 cd colabfold-cuda
-git checkout a567807                      # 对齐 PINS
-git submodule update --init cpp           # cpp/ 必须在 8ee1833
+git checkout fdcebb3                      # 对齐 PINS
+git submodule update --init cpp           # cpp/ 必须在 d43043f
 
 bash patch_sm61/apply.sh --check          # 只验证能否干净应用
 bash patch_sm61/apply.sh                  # 应用三个补丁

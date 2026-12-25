@@ -1,7 +1,7 @@
 # Runbook: LocalFold CUDA on the Quadro P4000 (sm_61)
 
 Scope: build `cf-af2` / `cf-ef2` / `cf-af3` from `repo/` for compute capability 6.1, run a minimal real
-fold, and read the result honestly. Written 2026-12-12 against `repo` @ `c55cb2a`, `repo/cpp` @ `e846f87` (patches re-aligned 2026-12-13 to `a567807` / `8ee1833`),
+fold, and read the result honestly. Written 2026-12-12 against `repo` @ `c55cb2a`, `repo/cpp` @ `e846f87` (patches re-aligned 2026-12-13 to `fdcebb3` / `d43043f`),
 branch `pascal-sm61`.
 
 Nothing here edits `repo/`. Sources are owned by whoever owns the patch branch.
